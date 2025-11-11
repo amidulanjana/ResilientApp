@@ -1,0 +1,6 @@
+@ResilientApp_HostAddress = http://localhost:5269
+
+GET {{ResilientApp_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
