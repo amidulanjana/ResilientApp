@@ -95,4 +95,33 @@ public class MockExternalApiController : ControllerBase
             }
         });
     }
+
+    /// <summary>
+    /// Endpoint that takes a LONG time to respond (simulates slow service)
+    /// Use this for Timeout demo - takes 10 seconds to respond
+    /// </summary>
+    [HttpGet("slow")]
+    public async Task<IActionResult> Slow()
+    {
+        _requestCount++;
+        _logger.LogWarning("MockExternalApi SLOW - Request #{RequestNumber} - This will take 10 seconds...", _requestCount);
+        
+        // Simulate slow processing
+        await Task.Delay(TimeSpan.FromSeconds(10));
+        
+        _logger.LogInformation("MockExternalApi SLOW - Request #{RequestNumber} - Finally responding after 10 seconds", _requestCount);
+        
+        return Ok(new 
+        { 
+            message = "Finally! This took 10 seconds.", 
+            requestNumber = _requestCount,
+            processingTime = "10 seconds",
+            data = new 
+            {
+                temperature = Random.Shared.Next(-10, 35),
+                condition = "Sunny",
+                timestamp = DateTime.UtcNow
+            }
+        });
+    }
 }

@@ -72,10 +72,10 @@ builder.Services.AddHttpClient<CircuitBreakerDemoClient>((serviceProvider, clien
         FailureRatio = 0.5,
         // Need at least 5 requests before circuit can open
         MinimumThroughput = 5,
-        // Monitor failures over 5 second window
-        SamplingDuration = TimeSpan.FromSeconds(5),
-        // Stay open for 2 seconds before trying again
-        BreakDuration = TimeSpan.FromSeconds(2),
+        // Monitor failures over 10 second window
+        SamplingDuration = TimeSpan.FromSeconds(10),
+        // Stay open for 5 seconds before trying again
+        BreakDuration = TimeSpan.FromSeconds(5),
         // Log state changes
         OnOpened = args =>
         {
@@ -101,6 +101,34 @@ builder.Services.AddHttpClient<CircuitBreakerDemoClient>((serviceProvider, clien
     });
 });
 
+
+//###### TIMEOUT #########//
+// Configure HttpClient WITH Timeout resilience
+builder.Services.AddHttpClient<TimeoutDemoClient>((serviceProvider, client) =>
+{
+    // Get the actual server URL from configuration
+    var addresses = builder.Configuration["ASPNETCORE_URLS"] ?? "https://localhost:7245";
+    var httpsUrl = addresses.Split(';').FirstOrDefault(a => a.StartsWith("https")) ?? "https://localhost:7245";
+    client.BaseAddress = new Uri(httpsUrl);
+})
+.AddResilienceHandler("timeout-pipeline", (resiliencePipelineBuilder, context) =>
+{
+    var logger = context.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    
+    resiliencePipelineBuilder.AddTimeout(new HttpTimeoutStrategyOptions
+    {
+        // If response takes longer than 2 seconds, cancel it
+        Timeout = TimeSpan.FromSeconds(2),
+        // Log timeout events
+        OnTimeout = args =>
+        {
+            logger.LogWarning(
+                "⏱️ TIMEOUT! Request took longer than {Timeout}s and was cancelled",
+                args.Timeout.TotalSeconds);
+            return ValueTask.CompletedTask;
+        }
+    });
+});
 
 
 builder.Services.AddControllers();

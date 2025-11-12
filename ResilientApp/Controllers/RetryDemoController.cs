@@ -103,15 +103,4 @@ public class RetryDemoController : ControllerBase
             });
         }
     }
-
-    /// <summary>
-    /// Reset the mock API counter
-    /// </summary>
-    [HttpPost("reset")]
-    public async Task<IActionResult> Reset()
-    {
-        var httpClient = _httpClientFactory.CreateClient("NoRetry");
-        await httpClient.PostAsync("/api/MockExternalApi/reset", null);
-        return Ok(new { message = "Counter reset. Try the demo endpoints again!" });
-    }
 }
