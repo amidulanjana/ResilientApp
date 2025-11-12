@@ -56,13 +56,43 @@ public class MockExternalApiController : ControllerBase
     }
 
     /// <summary>
-    /// Reset the request counter (for demo purposes)
+    /// Endpoint that ALWAYS fails (simulates service completely down)
+    /// Use this for Circuit Breaker demo
     /// </summary>
-    [HttpPost("reset")]
-    public IActionResult Reset()
+    [HttpGet("down")]
+    public IActionResult Down()
     {
-        _requestCount = 0;
-        _logger.LogInformation("Request counter reset");
-        return Ok(new { message = "Counter reset", requestCount = _requestCount });
+        _requestCount++;
+        _logger.LogError("MockExternalApi DOWN - Request #{RequestNumber} - Service completely unavailable", _requestCount);
+        
+        return StatusCode(503, new 
+        { 
+            error = "Service is down", 
+            requestNumber = _requestCount,
+            message = "Simulated complete service failure - circuit breaker should open"
+        });
+    }
+
+    /// <summary>
+    /// Endpoint that ALWAYS succeeds (simulates healthy service)
+    /// Use this to demonstrate circuit breaker CLOSING after recovery
+    /// </summary>
+    [HttpGet("healthy")]
+    public IActionResult Healthy()
+    {
+        _requestCount++;
+        _logger.LogInformation("MockExternalApi HEALTHY - Request #{RequestNumber} - Service operational", _requestCount);
+        
+        return Ok(new 
+        { 
+            message = "Service is healthy!", 
+            requestNumber = _requestCount,
+            data = new 
+            {
+                temperature = Random.Shared.Next(-10, 35),
+                condition = "Sunny",
+                timestamp = DateTime.UtcNow
+            }
+        });
     }
 }

@@ -21,6 +21,7 @@ builder.Services.AddHttpClient("NoRetry", (serviceProvider, client) =>
     client.BaseAddress = new Uri(httpsUrl);
 });
 
+//###### RETRY #########//
 // Configure HttpClient WITH retry resilience
 builder.Services.AddHttpClient<ExternalApiClient>((serviceProvider, client) =>
 {
@@ -50,6 +51,57 @@ builder.Services.AddHttpClient<ExternalApiClient>((serviceProvider, client) =>
         }
     });
 });
+
+
+//###### CIRCUIT BREAKER #########//
+// Configure HttpClient WITH Circuit Breaker resilience
+builder.Services.AddHttpClient<CircuitBreakerDemoClient>((serviceProvider, client) =>
+{
+    // Get the actual server URL from configuration
+    var addresses = builder.Configuration["ASPNETCORE_URLS"] ?? "https://localhost:7245";
+    var httpsUrl = addresses.Split(';').FirstOrDefault(a => a.StartsWith("https")) ?? "https://localhost:7245";
+    client.BaseAddress = new Uri(httpsUrl);
+})
+.AddResilienceHandler("circuit-breaker-pipeline", (resiliencePipelineBuilder, context) =>
+{
+    var logger = context.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    
+    resiliencePipelineBuilder.AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
+    {
+        // Circuit opens when 50% of requests fail
+        FailureRatio = 0.5,
+        // Need at least 5 requests before circuit can open
+        MinimumThroughput = 5,
+        // Monitor failures over 5 second window
+        SamplingDuration = TimeSpan.FromSeconds(5),
+        // Stay open for 2 seconds before trying again
+        BreakDuration = TimeSpan.FromSeconds(2),
+        // Log state changes
+        OnOpened = args =>
+        {
+            logger.LogError(
+                "🔴 CIRCUIT BREAKER OPENED! Too many failures. Will stay open for {BreakDuration}s",
+                args.BreakDuration.TotalSeconds);
+            return ValueTask.CompletedTask;
+        },
+        
+        OnClosed = args =>
+        {
+            logger.LogInformation(
+                "🟢 CIRCUIT BREAKER CLOSED! Service is healthy again");
+            return ValueTask.CompletedTask;
+        },
+        
+        OnHalfOpened = args =>
+        {
+            logger.LogWarning(
+                "🟡 CIRCUIT BREAKER HALF-OPEN! Testing if service recovered...");
+            return ValueTask.CompletedTask;
+        }
+    });
+});
+
+
 
 builder.Services.AddControllers();
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
