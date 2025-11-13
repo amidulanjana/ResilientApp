@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Http.Resilience;
 using Polly;
+using Polly.Fallback;
 using ResilientApp.Services;
 using Serilog;
 using Serilog.Sinks.Elasticsearch;
@@ -125,6 +126,58 @@ builder.Services.AddHttpClient<TimeoutDemoClient>((serviceProvider, client) =>
             logger.LogWarning(
                 "⏱️ TIMEOUT! Request took longer than {Timeout}s and was cancelled",
                 args.Timeout.TotalSeconds);
+            return ValueTask.CompletedTask;
+        }
+    });
+});
+
+
+//###### FALLBACK #########//
+// Configure HttpClient WITH Fallback resilience
+builder.Services.AddHttpClient<FallbackDemoClient>((serviceProvider, client) =>
+{
+    // Get the actual server URL from configuration
+    var addresses = builder.Configuration["ASPNETCORE_URLS"] ?? "https://localhost:7245";
+    var httpsUrl = addresses.Split(';').FirstOrDefault(a => a.StartsWith("https")) ?? "https://localhost:7245";
+    client.BaseAddress = new Uri(httpsUrl);
+})
+.AddResilienceHandler("fallback-pipeline", (resiliencePipelineBuilder, context) =>
+{
+    var logger = context.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    
+    // Fallback strategy - return hardcoded fallback data when service fails
+    resiliencePipelineBuilder.AddFallback(new FallbackStrategyOptions<HttpResponseMessage>
+    {
+        // When to trigger fallback
+        ShouldHandle = new PredicateBuilder<HttpResponseMessage>()
+            .Handle<HttpRequestException>()
+            .Handle<TaskCanceledException>()
+            .HandleResult(response => !response.IsSuccessStatusCode),
+        
+        // What to return as fallback
+        FallbackAction = args =>
+        {
+            logger.LogWarning("🔄 FALLBACK triggered! Returning hardcoded fallback data");
+            
+            // Return hardcoded fallback data
+            var fallbackData = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                Name= "Joe Doe",
+                Age = 30,
+                Address = "123 Main St, Anytown, USA",
+            });
+            
+            logger.LogInformation("📋 Returning FALLBACK data");
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(fallbackData, System.Text.Encoding.UTF8, "application/json")
+            };
+            return ValueTask.FromResult(Outcome.FromResult(response));
+        },
+        
+        OnFallback = args =>
+        {
+            logger.LogWarning("⚠️ Fallback executed - service unavailable, using fallback data");
             return ValueTask.CompletedTask;
         }
     });
