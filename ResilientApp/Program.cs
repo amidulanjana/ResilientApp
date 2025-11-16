@@ -39,7 +39,7 @@ builder.Services.AddHttpClient<ExternalApiClient>((serviceProvider, client) =>
     {
         MaxRetryAttempts = 3,
         BackoffType = DelayBackoffType.Exponential,
-        UseJitter = true,
+        UseJitter = false,
         Delay = TimeSpan.FromSeconds(1),
         OnRetry = args =>
         {
